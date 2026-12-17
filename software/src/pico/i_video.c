@@ -52,9 +52,6 @@
 #include "picodoom.h"
 //dahai
 #include "video_doom.pio.h"
-// #define video_doom_offset_end_of_scanline_skip_ALIGN 0u
-// #define video_doom_offset_raw_run 3u
-// #define video_doom_offset_raw_1p 7u
 
 #include "image_decoder.h"
 #if PICO_ON_DEVICE
@@ -100,15 +97,12 @@ static uint16_t ega_colors[] = {
 };
 #endif
 
-// todo temproarly turned this off because it causes a seeming bug in scanvideo (perhaps only with the new callback stuff) where the last repeated scanline of a pixel line is freed while shown
-//  note it may just be that this happens anyway, but usually we are writing slower than the beam?
 #define USE_INTERP PICO_ON_DEVICE
 #if USE_INTERP
 #include "hardware/interp.h"
 #endif
 
 CU_REGISTER_DEBUG_PINS(scanline_copy)
-//CU_SELECT_DEBUG_PINS(scanline_copy)
 
 static const patch_t *stbar;
 
@@ -116,29 +110,17 @@ volatile uint8_t interp_in_use;
 
 #define USE_1280x1024x60 1
 
-// display has been set up?
-
 static boolean initialized = false;
 
 boolean screenvisible = true;
 
-//int vga_porch_flash = false;
-
-//static int startup_delay = 1000;
-
-// The screen buffer; this is modified to draw things to the screen
-//pixel_t *I_VideoBuffer = NULL;
-// Gamma correction level to use
-
 boolean screensaver_mode = false;
 
-// Set to 4 for maximum in-game gamma/brightness by default
 isb_int8_t usegamma = 4;
 
-// Joystick/gamepad hysteresis
 unsigned int joywait = 0;
 
-pixel_t *I_VideoBuffer; // todo can't have this
+pixel_t *I_VideoBuffer;
 
 uint8_t __aligned(4) frame_buffer[2][SCREENWIDTH*MAIN_VIEWHEIGHT];
 static uint16_t palette[256];
@@ -155,11 +137,6 @@ static uint8_t *text_screen_cpy;
 static uint8_t *text_font_cpy;
 
 #if USE_1280x1024x60
-//static uint32_t missing_scanline_data[] = {
-//        video_doom_offset_raw_1p | (0 << 16u),
-//        video_doom_offset_end_of_scanline_skip_ALIGN
-//};
-
 static uint32_t missing_scanline_data[] =
         {
 #if YELLOW_SUBMARINE
@@ -185,7 +162,7 @@ const struct scanvideo_pio_program video_doom_pio = {
 #endif
 };
 
-const scanvideo_timing_t vga_timing_1280x1000_60_default = // same as 1280x1024_60 standard just with some 12 blank lines at the top and bottom
+const scanvideo_timing_t vga_timing_1280x1000_60_default =
         {
                 .clock_freq = 108000000,
 
@@ -197,13 +174,13 @@ const scanvideo_timing_t vga_timing_1280x1000_60_default = // same as 1280x1024_
                 .h_total = 1688,
                 .h_sync_polarity = 0,
 
-                .v_front_porch = 1 + 24 - 12, // center our slightly short screen
+                .v_front_porch = 1 + 24 - 12,
                 .v_pulse = 3,
                 .v_total = 1066,
                 .v_sync_polarity = 0,
         };
 
-const scanvideo_timing_t vga_timing_640x1000_60_default = // same as 1280x1024_60 standard just with some 12 blank lines at the top and bottom
+const scanvideo_timing_t vga_timing_640x1000_60_default =
         {
                 .clock_freq = 108000000 / 2,
 
@@ -219,17 +196,14 @@ const scanvideo_timing_t vga_timing_640x1000_60_default = // same as 1280x1024_6
                 .h_total = 1688 / 2,
                 .h_sync_polarity = 0,
 
-                .v_front_porch = 1 + 24 - 12, // center our slightly short screen
+                .v_front_porch = 1 + 24 - 12,
                 .v_pulse = 3,
                 .v_total = 1066,
                 .v_sync_polarity = 0,
         };
-/*
- *dahai
- */
+
 const scanvideo_timing_t vga_timing_320x240_60_lcd =
         {
-            #ifdef ILI9341
                 .clock_freq = 108000000 / 8,
                 .h_active = 1280 / 2,
                 .v_active = 1000 / 1,
@@ -243,63 +217,27 @@ const scanvideo_timing_t vga_timing_320x240_60_lcd =
                 .v_pulse = 3,
                 .v_total = 1066 / 1,
                 .v_sync_polarity = 0,
-            #endif
-            #ifdef ST7789
-                .clock_freq = 108000000 / 8,
-                .h_active = 1280 / 2 ,
-                .v_active = 1000 / 1 ,
-
-                .h_front_porch = 48 / 2 ,
-                .h_pulse = 112 / 2 ,
-                .h_total = 1688 / 2 ,
-                .h_sync_polarity = 0,
-
-                .v_front_porch = 1 + 24 - 12,
-                .v_pulse = 3,
-                .v_total = 1066 / 1 ,
-                .v_sync_polarity = 0,
-            #endif
-
-                // .enable_clock = 0,
-                // .clock_polarity = 0,
-
-                // .enable_den = 0
         };
 
 const scanvideo_mode_t vga_mode_320x200 =
         {
-            //dahai
                 .default_timing = &vga_timing_320x240_60_lcd,
-                // .default_timing = &vga_timing_640x1000_60_default,
                 .pio_program = &video_doom_pio,
 #if PICO_ON_DEVICE
-                #ifdef ILI9341
+#if defined(ILI9341) || defined(ST7798)
                 .width = 320,
-                #endif
-                #ifdef ST7789
+#elif defined(ST7789)
                 .width = 160,
-                #endif
+#else
+                .width = 320,
+#endif
 #else
                 .width = 640,
 #endif
-                //dahai
-                #ifdef ILI9341
                 .height = 200,
-
                 .xscale = 2,
                 .yscale = 5,
-                #endif
-                #ifdef ST7789
-                .xscale = 2,
-                .yscale = 5,
-
-                .height = 200,
-                #endif
-                // .xscale = 2,
-                // .yscale = 5,
         };
-
-
 
 #define VGA_MODE vga_mode_320x200
 #elif USE_320x240x60
@@ -348,34 +286,19 @@ void I_ShutdownGraphics(void)
 {
 }
 
-//
-// I_StartFrame
-//
 void I_StartFrame (void)
 {
-    // er?
 }
-
-//
-// Set the window title
-//
 
 void I_SetWindowTitle(const char *title)
 {
-//    window_title = title;
 }
 
-//
-// I_SetPalette
-//
 void I_SetPaletteNum(int doompalette)
 {
     next_pal = doompalette;
 }
 
-//
-// I_FinishUpdate
-//
 void I_FinishUpdate (void)
 {
 }
@@ -400,11 +323,11 @@ scanline_func scanline_funcs[] = {
         scanline_func_wipe,     // VIDEO_TYPE_WIPE
 };
 
-uint8_t *wipe_yoffsets; // position of start of y in each column
+uint8_t *wipe_yoffsets;
 int16_t *wipe_yoffsets_raw;
-uint32_t *wipe_linelookup; // offset of each line from start of screenbuffer (can be negative for FB 1 to FB 0)
+uint32_t *wipe_linelookup;
 uint8_t next_video_type;
-uint8_t next_frame_index; // todo combine with video type?
+uint8_t next_frame_index;
 uint8_t next_overlay_index;
 #if !DEMO1_ONLY
 uint8_t *next_video_scroll;
@@ -445,9 +368,7 @@ static inline void palette_convert_scanline(uint32_t *dest, const uint8_t *src) 
             }
             extern void palette8to16(uint32_t *dest, const uint8_t *src, uint words);
             palette8to16(dest, src, SCREENWIDTH);
-//            dest[4] = (255-scanline) * 0x2000;
             dest += SCREENWIDTH / 2;
-//            dest[-4] = (255-scanline) * 0x10001;
 #else
     for (int i = 0; i < SCREENWIDTH; i += 2) {
         uint32_t val = palette[*src++];
@@ -464,7 +385,6 @@ static void scanline_func_none(uint32_t *dest, int scanline) {
 void check_text_buffer(scanvideo_scanline_buffer_t *buffer) {
 #if PICO_ON_DEVICE
     if (buffer->data < text_scanline_buffer_start || buffer->data >= text_scanline_buffer_start + TEXT_SCANLINE_BUFFER_TOTAL_WORDS) {
-        // is an original scanvideo allocated buffer, we need to use a larger one
         int i;
         for(i=0;i<PICO_SCANVIDEO_SCANLINE_BUFFER_COUNT;i++) {
             if (!saved_scanline_buffer_ptrs[i]) break;
@@ -488,30 +408,21 @@ static void finish_text_buffer(scanvideo_scanline_buffer_t *buffer) {
 
 static void __not_in_flash_func(render_text_mode_half_scanline)(scanvideo_scanline_buffer_t *buffer, const uint8_t *text_data, int yoffset) {
     uint16_t * p = (uint16_t *)(buffer->data + 1);
-//    memset(buffer->data + 1, 0, 1280);
-//    uint x = scanline * 2 + yoffset;
-//    buffer->data[1 + (x/2)] = x&1 ? 0xffff0000 : 0xffff;
 #if 1
     uint blink = scanvideo_frame_number(buffer->scanline_id) & 16;
-    // not going to change so just hard code
-//    assert(normal_font.w == 8);
-//    assert(normal_font.h == 16);
     const uint8_t *font_base = text_font_cpy + yoffset;
     for(uint i=0;i<80;i++) {
         uint fg = text_data[1] & 0xf;
         uint bg = (text_data[1] >> 4) & 0xf;
         if (bg & 0x8) {
             bg &= ~0x8;
-            // blinking
             if (blink) fg = bg;
         }
-        // probably user error but this wasn't working correctly with the inline asm on the stack
         static uint16_t colors[2];
         colors[0] = ega_colors[bg];
         colors[1] = ega_colors[fg];
         uint bits8 = font_base[text_data[0] * 16];
 #if PICO_ON_DEVICE
-        // todo use interpolator?
         uint tmp1, tmp2, tmp3;
         __asm__ volatile (
             ".syntax unified\n"
@@ -605,27 +516,6 @@ static void __noinline render_text_mode_scanline(scanvideo_scanline_buffer_t *bu
         render_text_mode_half_scanline(buffer->link, text_data, (scanline & 7u)*2 + 1);
         finish_text_buffer(buffer->link);
     }
-#else
-    uint16_t *p = (uint16_t *)buffer->data;
-    p[0] = video_doom_offset_raw_run;
-    p[1] = p[2];
-    p[2] = SCREENWIDTH - 3;
-    memset(buffer->data+1, 0x1f * ((scanline + 8) / 8), SCREENWIDTH * 2);
-    if (buffer->link) {
-        buffer->link_after = 2;
-        scanvideo_scanline_buffer_t *buffer2  = buffer->link;
-        memset(buffer2->data+1, 0xf1 * ((scanline + 8) / 8), SCREENWIDTH * 2);
-        p = (uint16_t *)buffer2->data;
-        p[0] = video_doom_offset_raw_run;
-        p[1] = p[2];
-        p[2] = SCREENWIDTH - 3;
-        buffer2->data[SCREENWIDTH / 2 + 1] = video_doom_offset_raw_1p;
-        buffer2->data[SCREENWIDTH / 2 + 2] = video_doom_offset_end_of_scanline_skip_ALIGN;
-        buffer2->data_used = SCREENWIDTH / 2 + 3;
-    }
-    buffer->data[SCREENWIDTH / 2 + 1] = video_doom_offset_raw_1p;
-    buffer->data[SCREENWIDTH / 2 + 2] = video_doom_offset_end_of_scanline_skip_ALIGN;
-    buffer->data_used = SCREENWIDTH / 2 + 3;
 #endif
 }
 #endif
@@ -633,12 +523,7 @@ static void __noinline render_text_mode_scanline(scanvideo_scanline_buffer_t *bu
 static void __scratch_x("scanlines") scanline_func_double(uint32_t *dest, int scanline) {
     if (scanline < MAIN_VIEWHEIGHT) {
         const uint8_t *src = frame_buffer[display_frame_index] + scanline * SCREENWIDTH;
-//        if (scanline == 100) {
-//            printf("SL %d %p\n", display_frame_index, &frame_buffer[display_frame_index]);
-//        }
         palette_convert_scanline(dest, src);
-    } else {
-        // we expect everything to be overdrawn by statusbar so we do nothing
     }
 }
 
@@ -662,15 +547,6 @@ static void __not_in_flash_func(scanline_func_single)(uint32_t *dest, int scanli
 
 static void scanline_func_wipe(uint32_t *dest, int scanline) {
     const uint8_t *src;
-#if 0
-    if (scanline < MAIN_VIEWHEIGHT) {
-        src = frame_buffer[display_frame_index^1] + scanline * SCREENWIDTH;
-    } else {
-        src = frame_buffer[display_frame_index] + (scanline - 32) * SCREENWIDTH;
-    }
-    palette_convert_scanline(dest, src);
-    return;
-#endif
     if (scanline < MAIN_VIEWHEIGHT) {
         src = frame_buffer[display_frame_index];
     } else {
@@ -690,7 +566,6 @@ static void scanline_func_wipe(uint32_t *dest, int scanline) {
 #else
             flip = &frame_buffer[0][0] + wipe_linelookup[rel];
 #endif
-            // todo better protection here
             if (flip >= &frame_buffer[0][0] && flip < &frame_buffer[0][0] + 2 * SCREENWIDTH * MAIN_VIEWHEIGHT) {
                 d[i] = palette[flip[i]];
             }
@@ -833,8 +708,6 @@ static inline uint draw_vpatch(uint16_t *dest, patch_t *patch, vpatchlist_t *vp,
 #define DMA_CHANNEL 11
                     if (cached_data == data) {
                         const uint8_t *source = (const uint8_t *) data_cache;
-                        // we need to correct for the misalignment of data, because the XIP copy ignores the low 2 bits...
-                        // the raw bitmap data is always misaligned by 3 (the size of the header in the case of stbar)
                         source += 3;
                         for (; source < (const uint8_t *) dma_hw->ch[DMA_CHANNEL].al1_write_addr; source++) {
                             uint32_t val = pal16[source[0] & 0xf];
@@ -845,9 +718,7 @@ static inline uint draw_vpatch(uint16_t *dest, patch_t *patch, vpatchlist_t *vp,
                         i = (source - (const uint8_t *) data_cache);
                     }
                     if (true) {
-                        //                        once = true;
                         xip_ctrl_hw->stream_ctr = 0;
-                        // workaround yucky bug
                         (void) *(io_rw_32 *) XIP_NOCACHE_NOALLOC_BASE;
                         xip_ctrl_hw->stream_fifo;
                         dma_channel_abort(DMA_CHANNEL);
@@ -869,7 +740,7 @@ static inline uint draw_vpatch(uint16_t *dest, patch_t *patch, vpatchlist_t *vp,
                         *d++ = val;
                     }
                     data += SCREENWIDTH / 2;
-                    break; // early break from switch
+                    break;
                 }
 #endif
                 if (((uintptr_t)dest)&3) {
@@ -912,9 +783,7 @@ static inline uint draw_vpatch(uint16_t *dest, patch_t *patch, vpatchlist_t *vp,
         }
     }
     if (repeat) {
-        // we need them to be solid... which they are, but if not you'll just get some visual funk
-        //assert(vpatch_type(patch) == vp4_solid);
-        if (vp->entry.patch_handle == VPATCH_M_THERMM) w--; // hackity hack
+        if (vp->entry.patch_handle == VPATCH_M_THERMM) w--;
         for(int i=0;i<repeat*w;i++) {
             dest[w+i] = dest[i];
         }
@@ -922,15 +791,12 @@ static inline uint draw_vpatch(uint16_t *dest, patch_t *patch, vpatchlist_t *vp,
     return data - data0;
 }
 
-// this is not in flash as quite large and only once per frame
 void __noinline new_frame_init_overlays_palette_and_wipe() {
-    // re-initialize our overlay drawing
     if (display_video_type >= FIRST_VIDEO_TYPE_WITH_OVERLAYS) {
         memset(vpatchlists->vpatch_next, 0, sizeof(vpatchlists->vpatch_next));
         memset(vpatchlists->vpatch_starters, 0, sizeof(vpatchlists->vpatch_starters));
         memset(vpatchlists->vpatch_doff, 0, sizeof(vpatchlists->vpatch_doff));
         vpatchlist_t *overlays = vpatchlists->overlays[display_overlay_index];
-        // do it in reverse so our linked lists are in ascending order
         for (int i = overlays->header.size - 1; i > 0; i--) {
             assert(overlays[i].entry.y < count_of(vpatchlists->vpatch_starters));
             vpatchlists->vpatch_next[i] = vpatchlists->vpatch_starters[overlays[i].entry.y];
@@ -981,7 +847,7 @@ void __noinline new_frame_init_overlays_palette_and_wipe() {
                 }
             }
             next_pal = -1;
-            assert(vpatch_type(stbar) == vp4_solid); // no transparent, no runs, 4 bpp
+            assert(vpatch_type(stbar) == vp4_solid);
             for (int i = 0; i < NUM_SHARED_PALETTES; i++) {
                 patch_t *patch = resolve_vpatch_handle(vpatch_for_shared_palette[i]);
                 assert(vpatch_colorcount(patch) <= 16);
@@ -992,9 +858,8 @@ void __noinline new_frame_init_overlays_palette_and_wipe() {
             }
         }
         if (display_video_type == VIDEO_TYPE_WIPE) {
-//            printf("WIPEMIN %d\n", wipe_min);
             if (wipe_min <= 200) {
-                bool regular = display_overlay_index; // just happens to toggle every frame
+                bool regular = display_overlay_index;
                 int new_wipe_min = 200;
                 for (int i = 0; i < SCREENWIDTH; i++) {
                     int v;
@@ -1022,16 +887,14 @@ void __noinline new_frame_init_overlays_palette_and_wipe() {
     }
 }
 
-// this method moved out of scratchx because we didn't have quite enough space for core1 stack
 void __no_inline_not_in_flash_func(new_frame_stuff)() {
-    // this part of the per frame code is in RAM as it is needed during save
     if (sem_available(&render_frame_ready)) {
         sem_acquire_blocking(&render_frame_ready);
         display_video_type = next_video_type;
         display_frame_index = next_frame_index;
         display_overlay_index = next_overlay_index;
 #if !DEMO1_ONLY
-        video_scroll = next_video_scroll; // todo does this waste too much space
+        video_scroll = next_video_scroll;
 #endif
         sem_release(&display_frame_freed);
     } else {
@@ -1040,22 +903,19 @@ void __no_inline_not_in_flash_func(new_frame_stuff)() {
 #endif
     }
     if (display_video_type != VIDEO_TYPE_SAVING) {
-        // this stuff is large (so in flash) and not needed in save move
         new_frame_init_overlays_palette_and_wipe();
     }
 }
 
 //dahai
- // void display_set_address(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2);
 void ili9341_infones_frame_timing_register_init();
-void /*__scratch_x("scanlines")*/ fill_scanlines() {
-#if 1
-//dahai
+void st7798_frame_timing_register_init();
+
+void fill_scanlines() {
 #if SUPPORT_TEXT
     struct scanvideo_scanline_buffer *buffer = scanvideo_begin_scanline_generation_linked(display_video_type == VIDEO_TYPE_TEXT ? 2 : 1, false);
 #else
     struct scanvideo_scanline_buffer *buffer = scanvideo_begin_scanline_generation(false);
-#endif
 #endif
 
 #if USE_INTERP
@@ -1070,23 +930,18 @@ void /*__scratch_x("scanlines")*/ fill_scanlines() {
         if ((int8_t) frame != last_frame_number) {
             last_frame_number = frame;
             new_frame_stuff();
-        //dahai
-        gpio_xor_mask(1<<LED_PIN);
-            if(frame % 60 == 0){
-                #ifdef ILI9341
+            gpio_xor_mask(1<<LED_PIN);
+            if (frame % 60 == 0) {
+#if defined(ILI9341)
                 ili9341_infones_frame_timing_register_init();
-                #endif
-                #ifdef ST7789
-                st7789_infones_frame_timing_register_init();
-                #endif
-
+#elif defined(ST7798)
+                st7798_frame_timing_register_init();
+#endif
             }
-
         }
 
         DEBUG_PINS_SET(scanline_copy, 1);
         if (display_video_type != VIDEO_TYPE_TEXT) {
-            // we don't have text mode -> normal transition yet, but we may for network game, so leaving this here - we would need to put the buffer pointers back
             assert (buffer->data < text_scanline_buffer_start || buffer->data >= text_scanline_buffer_start + TEXT_SCANLINE_BUFFER_TOTAL_WORDS);
             scanline_funcs[display_video_type](buffer->data+1, scanline);
             if (display_video_type >= FIRST_VIDEO_TYPE_WITH_OVERLAYS) {
@@ -1139,49 +994,25 @@ void /*__scratch_x("scanlines")*/ fill_scanlines() {
             buffer->data_used = SCREENWIDTH / 2 + 3;
 #endif
         }
-        //dahai
         scanvideo_end_scanline_generation(buffer);
 
-/*
- *dahai
- */
-#ifdef ILI9341
-
-        // dma_channel_wait_for_finish_blocking(display_dma_channel);
-
-        // uint16_t scanline_buffer[SCREENWIDTH];
-        // for(int i=0;i<SCREENWIDTH;i++){
-        //      scanline_buffer[i] = buffer->data[i];
-        //     // spi_write_blocking(DISPLAY_SPI_PORT, &(buffer->data[i]), 2);
-        // }
-        // // spi_write_blocking(DISPLAY_SPI_PORT, scanline_buffer, 2*SCREENWIDTH);
-        
+#if defined(ILI9341) || defined(ST7798)
         spi_write_blocking(DISPLAY_SPI_PORT, (uint8_t *)&(buffer->data[2])+1, 2*SCREENWIDTH);
-
-        // dma_channel_set_trans_count(display_dma_channel, SCREENWIDTH*sizeof(uint16_t), false);
-        // dma_channel_set_read_addr(display_dma_channel, /*(uint8_t *)*/scanline_buffer, true);   
-#endif
-#ifdef ST7789
+#elif defined(ST7789)
         for(int i=0,j=2; j<SCREENWIDTH*2; i+=2,j+=4){
            memcpy((uint8_t *)&(buffer->data[2])+i+0 , (uint8_t *)&(buffer->data[2])+j+0, sizeof(uint8_t));
            memcpy((uint8_t *)&(buffer->data[2])+i+1 , (uint8_t *)&(buffer->data[2])+j+1, sizeof(uint8_t));
         }
         if(scanline%2 == 0){
-          spi_write_blocking(DISPLAY_SPI_PORT, (uint8_t *)&(buffer->data[2])+1, 1*SCREENWIDTH);
+          spi_write_blocking(DISPLAY_SPI_PORT, (uint8_t *)&(buffer->data[2])+1, 2*SCREENWIDTH);
         }
 #endif
-//dahai
-        // *((io_rw_32 *) (PPB_BASE + M0PLUS_NVIC_ISPR_OFFSET)) = 1u << 31;
 
-#if 1
-//dahai
 #if SUPPORT_TEXT
         buffer = scanvideo_begin_scanline_generation_linked(display_video_type == VIDEO_TYPE_TEXT ? 2 : 1, false);
 #else
         buffer = scanvideo_begin_scanline_generation(false);
 #endif
-#endif
-
     }
 #if USE_INTERP
     if (interp_updated && need_save) {
@@ -1197,13 +1028,10 @@ void /*__scratch_x("scanlines")*/ fill_scanlines() {
 #include "hardware/irq.h"
 
 static void __not_in_flash_func(free_buffer_callback)() {
-//    irq_set_pending(LOW_PRIO_IRQ);
-    // ^ is in flash by default
     *((io_rw_32 *) (PPB_BASE + M0PLUS_NVIC_ISPR_OFFSET)) = 1u << LOW_PRIO_IRQ;
 }
 #endif
 
-//static semaphore_t init_sem;
 static void core1() {
 #if !PICO_ON_DEVICE
     void simulate_video_pio_video_doom(const uint32_t *dma_data, uint32_t dma_data_size,
@@ -1211,11 +1039,9 @@ static void core1() {
     scanvideo_set_simulate_scanvideo_pio_fn(VIDEO_DOOM_PROGRAM_NAME, simulate_video_pio_video_doom);
 #endif
     scanvideo_setup(&VGA_MODE);
-//    sem_release(&init_sem);
 #if PICO_ON_DEVICE
     irq_set_exclusive_handler(LOW_PRIO_IRQ, fill_scanlines);
     irq_set_enabled(LOW_PRIO_IRQ, true);
-    //dahai
     scanvideo_set_scanline_release_fn(free_buffer_callback);
 #endif
     scanvideo_timing_enable(true);
@@ -1233,45 +1059,29 @@ static void core1() {
     }
 }
 
-
 /*
  *dahai
  */
 static void display_write_command(const uint8_t command)
 {
-    /* Set DC low to denote incoming command. */
     gpio_put(DISPLAY_PIN_DC, 0);
-
-    /* Set CS low to reserve the SPI bus. */
     gpio_put(DISPLAY_PIN_CS, 0);
-
     spi_write_blocking(DISPLAY_SPI_PORT, &command, 1);
-
-    /* Set CS high to ignore any traffic on SPI bus. */
     gpio_put(DISPLAY_PIN_CS, 1);
 }
 
 static void display_write_data(const uint8_t *data, size_t length)
 {
-    size_t sent = 0;
-
     if (0 == length) {
         return;
-    };
-
-    /* Set DC high to denote incoming data. */
+    }
     gpio_put(DISPLAY_PIN_DC, 1);
-
-    /* Set CS low to reserve the SPI bus. */
     gpio_put(DISPLAY_PIN_CS, 0);
-
     spi_write_blocking(DISPLAY_SPI_PORT, data, length);
-
-    /* Set CS high to ignore any traffic on SPI bus. */
     gpio_put(DISPLAY_PIN_CS, 1);
 }
- void display_set_address(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2) {
-    uint8_t command;
+
+void display_set_address(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2) {
     uint8_t data[4];
     static uint16_t prev_x1, prev_x2, prev_y1, prev_y2;
 
@@ -1280,7 +1090,6 @@ static void display_write_data(const uint8_t *data, size_t length)
     x2 = x2 + DISPLAY_OFFSET_X;
     y2 = y2 + DISPLAY_OFFSET_Y;
 
-    /* Change column address only if it has changed. */
     if ((prev_x1 != x1 || prev_x2 != x2)) {
         display_write_command(DCS_SET_COLUMN_ADDRESS);
         data[0] = x1 >> 8;
@@ -1293,7 +1102,6 @@ static void display_write_data(const uint8_t *data, size_t length)
         prev_x2 = x2;
     }
 
-    /* Change page address only if it has changed. */
     if ((prev_y1 != y1 || prev_y2 != y2)) {
         display_write_command(DCS_SET_PAGE_ADDRESS);
         data[0] = y1 >> 8;
@@ -1305,22 +1113,18 @@ static void display_write_data(const uint8_t *data, size_t length)
         prev_y1 = y1;
         prev_y2 = y2;
     }
-    // 
     display_write_command(DCS_WRITE_MEMORY_START);
 }
+
 static void display_spi_master_init()
 {
-    // https://github.com/Bodmer/TFT_eSPI/discussions/2432
-// Get the processor sys_clk frequency in Hz
- uint32_t freq = clock_get_hz(clk_sys);
+    uint32_t freq = clock_get_hz(clk_sys);
 
- // clk_peri does not have a divider, so input and output frequencies will be the same
- clock_configure(clk_peri,
+    clock_configure(clk_peri,
                     0,
                     CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS,
                     freq,
                     freq);
-
 
     gpio_set_function(DISPLAY_PIN_DC, GPIO_FUNC_SIO);
     gpio_set_dir(DISPLAY_PIN_DC, GPIO_OUT);
@@ -1335,40 +1139,48 @@ static void display_spi_master_init()
         gpio_set_function(DISPLAY_PIN_MISO, GPIO_FUNC_SPI);
     }
 
-    /* Set CS high to ignore any traffic on SPI bus. */
     gpio_put(DISPLAY_PIN_CS, 1);
 
     spi_init(DISPLAY_SPI_PORT, DISPLAY_SPI_CLOCK_SPEED_HZ);
-
-    uint32_t baud = spi_set_baudrate(DISPLAY_SPI_PORT, DISPLAY_SPI_CLOCK_SPEED_HZ);
-    uint32_t peri = clock_get_hz(clk_peri);
-    uint32_t sys = clock_get_hz(clk_sys);
-
-// DMA init
-    // display_dma_channel = dma_claim_unused_channel(true);
-    // dma_channel_config channel_config = dma_channel_get_default_config(display_dma_channel);
-    // channel_config_set_transfer_data_size(&channel_config, DMA_SIZE_8);
-    // if (spi0 == DISPLAY_SPI_PORT) {
-    //     channel_config_set_dreq(&channel_config, DREQ_SPI0_TX);
-    // } else {
-    //     channel_config_set_dreq(&channel_config, DREQ_SPI1_TX);
-    // }
-    // dma_channel_set_config(display_dma_channel, &channel_config, false);
-    // dma_channel_set_write_addr(display_dma_channel, &spi_get_hw(DISPLAY_SPI_PORT)->dr, false);
-
+    spi_set_baudrate(DISPLAY_SPI_PORT, DISPLAY_SPI_CLOCK_SPEED_HZ);
 }
 
-/*
- *
- */
+#ifdef ST7798
+static void st7798_init_sequence(void)
+{
+    display_write_command(0x01); // SWRESET
+    sleep_ms(150);
+
+    display_write_command(0x11); // SLPOUT
+    sleep_ms(120);
+
+    // 16-bit/pixel (RGB565) for 4-wire SPI
+    display_write_command(0x3A); // COLMOD
+    uint8_t colmod = 0x55;
+    display_write_data(&colmod, 1);
+
+    // Orientation / MADCTL: landscape 320x240 (MV=1, MX=1 or adjust if mirrored)
+    display_write_command(0x36); // MADCTL
+    uint8_t madctl = 0x60;
+    display_write_data(&madctl, 1);
+
+    // Most ST77xx IPS modules use inversion ON (0x21); switch to 0x20 if colors invert
+    display_write_command(0x21); // INVON
+    sleep_ms(10);
+
+    display_write_command(0x13); // NORON
+    sleep_ms(10);
+
+    display_write_command(0x29); // DISPON
+    sleep_ms(120);
+}
+#endif
+
 void display_init()
 {
-
-    /* Init the spi driver. */
     display_spi_master_init();
     sleep_ms(100);
 
-    /* Reset the display. */
     if (DISPLAY_PIN_RST > 0) {
         gpio_set_function(DISPLAY_PIN_RST, GPIO_FUNC_SIO);
         gpio_set_dir(DISPLAY_PIN_RST, GPIO_OUT);
@@ -1376,10 +1188,12 @@ void display_init()
         gpio_put(DISPLAY_PIN_RST, 0);
         sleep_ms(100);
         gpio_put(DISPLAY_PIN_RST, 1);
-        sleep_ms(100);
+        sleep_ms(120);
     }
 
-    /* Send minimal init commands. */
+#ifdef ST7798
+    st7798_init_sequence();
+#else
     display_write_command(DCS_SOFT_RESET);
     sleep_ms(200);
 
@@ -1392,16 +1206,11 @@ void display_init()
     display_write_data(&mode2, 1);
 
     display_write_command(DCS_WRITE_DISPLAY_BRIGHTNESS);
-    uint8_t brightness = 0xff; // Increased hardware brightness from 0xaa to 0xff (Max)
+    uint8_t brightness = 0xff;
     display_write_data(&brightness, 1);
-
-    // display_write_command(DCS_GAMMA_SET);
-    // uint8_t gamma = 0x2;
-    // display_write_data(&gamma, 1);
 
 #ifdef DISPLAY_INVERT
     display_write_command(DCS_ENTER_INVERT_MODE);
-
 #else
     display_write_command(DCS_EXIT_INVERT_MODE);
 #endif
@@ -1411,13 +1220,8 @@ void display_init()
 
     display_write_command(DCS_SET_DISPLAY_ON);
     sleep_ms(200);
-// // ENDIAN
-//     display_write_command(0xf6);
-//     display_write_data(0x0001,2);
-//     display_write_data(0x0000,2);
-//     display_write_data(0x0020,2); // 0x0020 = LSB first
+#endif
 
-    /* Enable backlight */
     if (DISPLAY_PIN_BL > 0) {
         gpio_set_function(DISPLAY_PIN_BL, GPIO_FUNC_SIO);
         gpio_set_dir(DISPLAY_PIN_BL, GPIO_OUT);
@@ -1425,92 +1229,55 @@ void display_init()
         gpio_put(DISPLAY_PIN_BL, 1);
     }
 
-    /* Set the default viewport to full screen. */
     display_set_address(0, 0, DISPLAY_WIDTH - 1, DISPLAY_HEIGHT - 1);
-
-
 }
+
 void display_clear()
 {
-#ifdef ILI9341
-    display_set_address(0,0,320-1,240-1);
-    BYTE pixel[2]={0x00,0x00};
-    for(int i=0;i<320*240;i+=1){
-        display_write_data(pixel,2);
+#if defined(ILI9341) || defined(ST7798)
+    display_set_address(0, 0, 320 - 1, 240 - 1);
+    BYTE pixel[2] = {0x00, 0x00};
+    for (int i = 0; i < 320 * 240; i += 1) {
+        display_write_data(pixel, 2);
+    }
+#elif defined(ST7789)
+    display_set_address(0, 0, 160 - 1, 128 - 1);
+    BYTE pixel[2] = {0x00, 0x00};
+    for (int i = 0; i < 160 * 128; i += 1) {
+        display_write_data(pixel, 2);
     }
 #endif
-#ifdef ST7789
-    display_set_address(0,0,160-1,128-1);
-    BYTE pixel[2]={0x00,0x00};
-    for(int i=0;i<160*128;i+=1){
-        display_write_data(pixel,2);
-    }
-#endif
-  
-
 }
-/*
- *  setting column and page, start and stop
- */
+
 void ili9341_infones_frame_timing_register_init()
 {
-        uint8_t command;
-        uint8_t data[4];
-        int x=0;
-
-
-
-#if 0
-        display_set_address(x+((320-256)/2), 4, (x+((320-256)/2)+FRAME_COLUMN_WIDTH-1), (240-4-1));
-#endif
-        display_set_address(0, 20, SCREENWIDTH-1, SCREENHEIGHT-1+20);
-
-////
-        /*
-         *   keep chip select active, let the next data be written continuously
-         */
-        gpio_put(DISPLAY_PIN_DC, 1);
-        gpio_put(DISPLAY_PIN_CS, 0);
-
+    display_set_address(0, 20, SCREENWIDTH - 1, SCREENHEIGHT - 1 + 20);
+    gpio_put(DISPLAY_PIN_DC, 1);
+    gpio_put(DISPLAY_PIN_CS, 0);
 }
-void st7789_infones_frame_timing_register_init()
+
+void st7798_frame_timing_register_init()
 {
-        uint8_t command;
-        uint8_t data[4];
-        int x=0;
-
-
-
-        // display_set_address(0, 0, (SCREENWIDTH)/2, (MAIN_VIEWHEIGHT)/2);
-        display_set_address(0, 10, (SCREENWIDTH)/2, 96+3+10);
-
-////
-        /*
-         *   keep chip select active, let the next data be written continuously
-         */
-        gpio_put(DISPLAY_PIN_DC, 1);
-        gpio_put(DISPLAY_PIN_CS, 0);
-
+    display_set_address(0, 20, SCREENWIDTH - 1, SCREENHEIGHT - 1 + 20);
+    gpio_put(DISPLAY_PIN_DC, 1);
+    gpio_put(DISPLAY_PIN_CS, 0);
 }
 
 void I_InitGraphics(void)
 {
-    //dahai
     gpio_init(LED_PIN);
     gpio_set_dir(LED_PIN, GPIO_OUT);
     gpio_put(LED_PIN, 1);
 
-    display_init(); 
+    display_init();
     display_clear();
-#ifdef ILI9341
+#if defined(ILI9341)
     #pragma message "ILI9341 defined."
     ili9341_infones_frame_timing_register_init();
+#elif defined(ST7798)
+    #pragma message "ST7798 defined."
+    st7798_frame_timing_register_init();
 #endif
-#ifdef ST7789
-    #pragma message "ST7789 defined"
-    st7789_infones_frame_timing_register_init();
-#endif
-
 
     stbar = resolve_vpatch_handle(VPATCH_STBAR);
     sem_init(&render_frame_ready, 0, 2);
@@ -1518,7 +1285,6 @@ void I_InitGraphics(void)
     sem_init(&core1_launch, 0, 1);
     pd_init();
     multicore_launch_core1(core1);
-    // wait for core1 launch as it may do malloc and we have no mutex around that
     sem_acquire_blocking(&core1_launch);
 #if USE_ZONE_FOR_MALLOC
     disallow_core1_malloc = true;
@@ -1526,33 +1292,10 @@ void I_InitGraphics(void)
     initialized = true;
 }
 
-// Bind all variables controlling video options into the configuration
-// file system.
 void I_BindVideoVariables(void)
 {
-//    M_BindIntVariable("use_mouse",                 &usemouse);
-//    M_BindIntVariable("fullscreen",                &fullscreen);
-//    M_BindIntVariable("video_display",             &video_display);
-//    M_BindIntVariable("aspect_ratio_correct",      &aspect_ratio_correct);
-//    M_BindIntVariable("integer_scaling",           &integer_scaling);
-//    M_BindIntVariable("vga_porch_flash",           &vga_porch_flash);
-//    M_BindIntVariable("startup_delay",             &startup_delay);
-//    M_BindIntVariable("fullscreen_width",          &fullscreen_width);
-//    M_BindIntVariable("fullscreen_height",         &fullscreen_height);
-//    M_BindIntVariable("force_software_renderer",   &force_software_renderer);
-//    M_BindIntVariable("max_scaling_buffer_pixels", &max_scaling_buffer_pixels);
-//    M_BindIntVariable("window_width",              &window_width);
-//    M_BindIntVariable("window_height",             &window_height);
-//    M_BindIntVariable("grabmouse",                 &grabmouse);
-//    M_BindStringVariable("video_driver",           &video_driver);
-//    M_BindStringVariable("window_position",        &window_position);
-//    M_BindIntVariable("usegamma",                  &usegamma);
-//    M_BindIntVariable("png_screenshots",           &png_screenshots);
 }
 
-//
-// I_StartTic
-//
 void I_StartTic (void)
 {
     if (!initialized)
@@ -1561,25 +1304,10 @@ void I_StartTic (void)
     }
 
     I_GetEvent();
-//
-//    if (usemouse && !nomouse && window_focused)
-//    {
-//        I_ReadMouse();
-//    }
-//
-//    if (joywait < I_GetTime())
-//    {
-//        I_UpdateJoystick();
-//    }
 }
 
-
-//
-// I_UpdateNoBlit
-//
 void I_UpdateNoBlit (void)
 {
-    // what is this?
 }
 
 int I_GetPaletteIndex(int r, int g, int b)
@@ -1595,11 +1323,6 @@ void I_Endoom(byte *endoom_data) {
     text_screen_cpy = wa;
     text_font_cpy = text_screen_cpy + 80 * 25 * 2;
     text_scanline_buffer_start = (uint32_t *) (text_font_cpy + 4096);
-#if 0
-    static_assert(sizeof(normal_font_data) == 4096, "");
-    memcpy(text_font_cpy, normal_font_data, sizeof(normal_font_data));
-    memcpy(text_screen_cpy, endoom_data, 80 * 25 * 2);
-#else
     static_assert(TEXT_SCANLINE_BUFFER_TOTAL_WORDS * 4 > 1024 + 512, "");
     uint8_t *tmp_buf = (uint8_t *)text_scanline_buffer_start;
     uint16_t *decoder = (uint16_t *)(tmp_buf + 512);
@@ -1607,163 +1330,21 @@ void I_Endoom(byte *endoom_data) {
     th_bit_input_init(&bi, normal_font_data_z);
     decode_data(text_font_cpy, 4096, &bi, decoder, 512, tmp_buf, 512);
     th_bit_input_init(&bi, endoom_data);
-    // text
     decode_data(text_screen_cpy, 80*25, &bi, decoder, 512, tmp_buf, 512);
-    // attr
     decode_data(text_screen_cpy+80*25, 80*25, &bi, decoder, 512, tmp_buf, 512);
     static_assert(TEXT_SCANLINE_BUFFER_TOTAL_WORDS * 4 > 80*25*2, "");
-    // re-interlace the text & attr
     memcpy(tmp_buf, text_screen_cpy, 80*25*2);
     for(int i=0;i<80*25;i++) {
         text_screen_cpy[i*2] = tmp_buf[i];
         text_screen_cpy[i*2+1] = tmp_buf[80*25 + i];
     }
-#endif
     text_screen_data = text_screen_cpy;
 }
 #endif
 
 void I_GraphicsCheckCommandLine(void)
 {
-//    int i;
-//
-//    //!
-//    // @category video
-//    // @vanilla
-//    //
-//    // Disable blitting the screen.
-//    //
-//
-//    noblit = M_CheckParm ("-noblit");
-//
-//    //!
-//    // @category video
-//    //
-//    // Don't grab the mouse when running in windowed mode.
-//    //
-//
-//    nograbmouse_override = M_ParmExists("-nograbmouse");
-//
-//    // default to fullscreen mode, allow override with command line
-//    // nofullscreen because we love prboom
-//
-//    //!
-//    // @category video
-//    //
-//    // Run in a window.
-//    //
-//
-//    if (M_CheckParm("-window") || M_CheckParm("-nofullscreen"))
-//    {
-//        fullscreen = false;
-//    }
-//
-//    //!
-//    // @category video
-//    //
-//    // Run in fullscreen mode.
-//    //
-//
-//    if (M_CheckParm("-fullscreen"))
-//    {
-//        fullscreen = true;
-//    }
-//
-//    //!
-//    // @category video
-//    //
-//    // Disable the mouse.
-//    //
-//
-//    nomouse = M_CheckParm("-nomouse") > 0;
-//
-//    //!
-//    // @category video
-//    // @arg <x>
-//    //
-//    // Specify the screen width, in pixels. Implies -window.
-//    //
-//
-//    i = M_CheckParmWithArgs("-width", 1);
-//
-//    if (i > 0)
-//    {
-//        window_width = atoi(myargv[i + 1]);
-//        fullscreen = false;
-//    }
-//
-//    //!
-//    // @category video
-//    // @arg <y>
-//    //
-//    // Specify the screen height, in pixels. Implies -window.
-//    //
-//
-//    i = M_CheckParmWithArgs("-height", 1);
-//
-//    if (i > 0)
-//    {
-//        window_height = atoi(myargv[i + 1]);
-//        fullscreen = false;
-//    }
-//
-//    //!
-//    // @category video
-//    // @arg <WxY>
-//    //
-//    // Specify the dimensions of the window. Implies -window.
-//    //
-//
-//    i = M_CheckParmWithArgs("-geometry", 1);
-//
-//    if (i > 0)
-//    {
-//        int w, h, s;
-//
-//        s = sscanf(myargv[i + 1], "%ix%i", &w, &h);
-//        if (s == 2)
-//        {
-//            window_width = w;
-//            window_height = h;
-//            fullscreen = false;
-//        }
-//    }
-//
-//    //!
-//    // @category video
-//    //
-//    // Don't scale up the screen. Implies -window.
-//    //
-//
-//    if (M_CheckParm("-1"))
-//    {
-//        SetScaleFactor(1);
-//    }
-//
-//    //!
-//    // @category video
-//    //
-//    // Double up the screen to 2x its normal size. Implies -window.
-//    //
-//
-//    if (M_CheckParm("-2"))
-//    {
-//        SetScaleFactor(2);
-//    }
-//
-//    //!
-//    // @category video
-//    //
-//    // Double up the screen to 3x its normal size. Implies -window.
-//    //
-//
-//    if (M_CheckParm("-3"))
-//    {
-//        SetScaleFactor(3);
-//    }
 }
-
-// Check if we have been invoked as a screensaver by xscreensaver.
 
 void I_CheckIsScreensaver(void)
 {
@@ -1796,8 +1377,8 @@ void simulate_video_pio_video_doom(const uint32_t *dma_data, uint32_t dma_data_s
     uint16_t *pixels = pixel_buffer;
     bool __unused ok = false;
     bool done = false;
-    bool __unused last_was_black = true; // in case no pixels
-    const uint16_t display_enable_bit = PICO_SCANVIDEO_ALPHA_MASK; // for now
+    bool __unused last_was_black = true;
+    const uint16_t display_enable_bit = PICO_SCANVIDEO_ALPHA_MASK;
     do {
         uint16_t cmd = *it++;
         switch (cmd) {
@@ -1805,7 +1386,6 @@ void simulate_video_pio_video_doom(const uint32_t *dma_data, uint32_t dma_data_s
                 break;
             case video_doom_offset_end_of_scanline_skip_ALIGN:
                 it++;
-                // fall thru
             case video_doom_offset_end_of_scanline_ALIGN:
                 done = ok = true;
                 break;
@@ -1832,7 +1412,7 @@ void simulate_video_pio_video_doom(const uint32_t *dma_data, uint32_t dma_data_s
                 uint16_t c;
                 if (pixels == pixels_end) {
                     c = *it++;
-                    assert(!c); // must end with black
+                    assert(!c);
                 } else {
                     assert(pixels < pixels_end);
                     c = *it++;
@@ -1867,7 +1447,7 @@ void simulate_video_pio_video_doom(const uint32_t *dma_data, uint32_t dma_data_s
                 uint16_t c;
                 if (pixels == pixels_end) {
                     c = *it++;
-                    assert(!c); // must end with black
+                    assert(!c);
                 } else {
                     assert(pixels < pixels_end);
                     c = *it++;
@@ -1887,19 +1467,10 @@ void simulate_video_pio_video_doom(const uint32_t *dma_data, uint32_t dma_data_s
     } while (!done);
     assert(ok);
     assert(it == dma_data_end);
-    assert(!(3u & (uintptr_t) (it))); // should end on dword boundary
-#if 0
-    // should probably have this back ignored for now because of overlays which don't bother
-    if (!overlay) {
-        assert(!expected_width || pixels == pixel_buffer +
-                                            expected_width); // with the correct number of pixels (one more because we stick a black pixel on the end)
-    }
-#else
+    assert(!(3u & (uintptr_t) (it)));
     if (expected_width && pixels < pixel_buffer + expected_width) {
-        // black out rest of line
         if (!overlay) memset(pixels, 0, (expected_width - (pixels - pixel_buffer)) * sizeof(uint16_t));
     }
-#endif
     assert(last_was_black);
 }
 #endif
