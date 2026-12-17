@@ -66,7 +66,8 @@ set(SD_SCK "10" CACHE STRING "Specify de Clock GPIO pin for the SD card")
 set(SD_MOSI "11" CACHE STRING "Select the Master Out Slave In GPIO pin for the SD card")
 set(SD_MISO "12" CACHE STRING "Select the Master In Slave Out GPIO pin for the SD card")
 
-set(LCD_CONTROLLER "ILI9341" CACHE STRING "Select the LCD controller type")
+set(LCD_CONTROLLER "ST7798" CACHE STRING "Select the LCD controller type")
+#set(LCD_CONTROLLER "ILI9341" CACHE STRING "Select the LCD controller type")
 #set(LCD_CONTROLLER "ST7789" CACHE STRING "Select the LCD controller type")
 
 set(LCD_SPI "spi0")
@@ -125,5 +126,10 @@ elseif(LCD_CONTROLLER STREQUAL "ST7789")
     add_compile_definitions(ST7789)
     target_compile_definitions(common_pico INTERFACE
         ST7789=1
+        )
+elseif(LCD_CONTROLLER STREQUAL "ST7798")
+    add_compile_definitions(ST7798)
+    target_compile_definitions(common_pico INTERFACE
+        ST7798=1
         )
 endif()
