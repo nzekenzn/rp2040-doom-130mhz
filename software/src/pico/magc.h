@@ -23,8 +23,8 @@ typedef WORD            WCHAR;  /* UTF-16 character type */
 #define DCS_WRITE_MEMORY_START         0x2C
 #define DCS_SET_ADDRESS_MODE           0x36
 #define DCS_SET_PIXEL_FORMAT           0x3A
-#define DCS_WRITE_DISPLAY_BRIGHTNESS    0x51
-#define DCS_GAMMA_SET                   0x26
+#define DCS_WRITE_DISPLAY_BRIGHTNESS   0x51
+#define DCS_GAMMA_SET                  0x26
 
 #define DCS_PIXEL_FORMAT_16BIT         0x55 /* 0b01010101 */
 #define DCS_PIXEL_FORMAT_8BIT          0x22 /* 0b00100010 */
@@ -45,14 +45,16 @@ typedef WORD            WCHAR;  /* UTF-16 character type */
 #define    DISPLAY_ADDRESS_MODE DCS_ADDRESS_MODE_RGB | DCS_ADDRESS_MODE_SWAP_XY
 #endif
 #ifdef ST7789
-//#define    DISPLAY_ADDRESS_MODE DCS_ADDRESS_MODE_RGB | DCS_ADDRESS_MODE_SWAP_XY | DCS_ADDRESS_MODE_MIRROR_Y
 #define    DISPLAY_ADDRESS_MODE  DCS_ADDRESS_MODE_BGR | DCS_ADDRESS_MODE_SWAP_XY | DCS_ADDRESS_MODE_MIRROR_Y
+#endif
+#ifdef ST7798
+#define    DISPLAY_ADDRESS_MODE  DCS_ADDRESS_MODE_SWAP_XY
 #endif
 
 #define    DISPLAY_OFFSET_X 0
 #define    DISPLAY_OFFSET_Y 0
 
-#ifdef ILI9341
+#if defined(ILI9341) || defined(ST7798)
 #define    DISPLAY_WIDTH 320
 #define    DISPLAY_HEIGHT 240
 #endif
@@ -61,7 +63,7 @@ typedef WORD            WCHAR;  /* UTF-16 character type */
 #define    DISPLAY_HEIGHT 128
 #endif
 
-#undef    DISPLAY_INVERT 
+#undef    DISPLAY_INVERT
 
 const uint LED_PIN = PICO_DEFAULT_LED_PIN;
 
