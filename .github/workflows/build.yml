@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  PICO_BASE: /home/runner/pico
+  PICO_SDK_PATH: /home/runner/pico/pico-sdk
+  PICO_EXTRAS_PATH: /home/runner/pico/pico-extras
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,25 +28,22 @@ jobs:
             cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi \
             libstdc++-arm-none-eabi-newlib python3 git
 
-      - name: Clone pico-sdk and pico-extras
+      - name: Prepare Pico SDK, Pico Extras, and CMake modules
         run: |
-          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
-          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-extras.git "$HOME/pico-extras"
-          mkdir -p software/cmake
-          SDK_IMPORT=$(find "$HOME/pico-sdk" -name "pico_sdk_import.cmake" | head -n 1)
-          EXTRAS_IMPORT=$(find "$HOME/pico-extras" -name "pico_extras_import.cmake" | head -n 1)
-          echo "SDK_IMPORT=$SDK_IMPORT"
-          echo "EXTRAS_IMPORT=$EXTRAS_IMPORT"
-          cp -f "$SDK_IMPORT" software/cmake/
-          if [ -n "$EXTRAS_IMPORT" ]; then
-            cp -f "$EXTRAS_IMPORT" software/cmake/
-          fi
+          mkdir -p "$PICO_BASE" software/cmake
+          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$PICO_SDK_PATH"
+          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-extras.git "$PICO_EXTRAS_PATH"
+
+          test -f "$PICO_SDK_PATH/external/pico_sdk_import.cmake"
+          test -f "$PICO_EXTRAS_PATH/external/pico_extras_import.cmake"
+
+          cp -f "$PICO_SDK_PATH/external/pico_sdk_import.cmake" software/cmake/pico_sdk_import.cmake
+          cp -f "$PICO_EXTRAS_PATH/external/pico_extras_import.cmake" software/cmake/pico_extras_import.cmake
+
           ls -la software/cmake
 
       - name: Configure CMake
         run: |
-          export PICO_SDK_PATH="$HOME/pico-sdk"
-          export PICO_EXTRAS_PATH="$HOME/pico-extras"
           cmake -S software -B build -G Ninja \
             -DPICO_SDK_PATH="$PICO_SDK_PATH" \
             -DPICO_EXTRAS_PATH="$PICO_EXTRAS_PATH" \
@@ -52,9 +54,11 @@ jobs:
       - name: Build UF2 targets
         run: |
           cmake --build build --parallel
+          find build -name "*.uf2" -print
 
       - name: Upload UF2 artifacts
         uses: actions/upload-artifact@v4
         with:
           name: rp2040-doom-ili9341-uf2
           path: build/**/*.uf2
+          if-no-files-error: true
