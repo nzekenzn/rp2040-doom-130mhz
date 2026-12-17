@@ -28,10 +28,15 @@ jobs:
           git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
           git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-extras.git "$HOME/pico-extras"
           mkdir -p software/cmake
-          cp "$HOME/pico-sdk/external/pico_sdk_import.cmake" software/cmake/
-          if [ -f "$HOME/pico-extras/external/pico_extras_import.cmake" ]; then
-            cp "$HOME/pico-extras/external/pico_extras_import.cmake" software/cmake/
+          SDK_IMPORT=$(find "$HOME/pico-sdk" -name "pico_sdk_import.cmake" | head -n 1)
+          EXTRAS_IMPORT=$(find "$HOME/pico-extras" -name "pico_extras_import.cmake" | head -n 1)
+          echo "SDK_IMPORT=$SDK_IMPORT"
+          echo "EXTRAS_IMPORT=$EXTRAS_IMPORT"
+          cp -f "$SDK_IMPORT" software/cmake/
+          if [ -n "$EXTRAS_IMPORT" ]; then
+            cp -f "$EXTRAS_IMPORT" software/cmake/
           fi
+          ls -la software/cmake
 
       - name: Configure CMake
         run: |
