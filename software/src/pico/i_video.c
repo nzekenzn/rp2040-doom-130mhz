@@ -1159,9 +1159,9 @@ static void st7798_init_sequence(void)
     uint8_t colmod = 0x55;
     display_write_data(&colmod, 1);
 
-    // Orientation / MADCTL: landscape 320x240 (MV=1, MX=1 or adjust if mirrored)
+    // Use DISPLAY_ADDRESS_MODE from magc.h so MADCTL reflects BGR/RGB and rotation flags
     display_write_command(0x36); // MADCTL
-    uint8_t madctl = 0x60;
+    uint8_t madctl = DISPLAY_ADDRESS_MODE;
     display_write_data(&madctl, 1);
 
     // Most ST77xx IPS modules use inversion ON (0x21); switch to 0x20 if colors invert
@@ -1357,8 +1357,8 @@ void I_DisplayFPSDots(boolean dots_on)
 #if PICO_ON_DEVICE
 bool video_doom_adapt_for_mode(const struct scanvideo_pio_program *program, const struct scanvideo_mode *mode,
                                struct scanvideo_scanline_buffer *missing_scanvideo_scanline_buffer, uint16_t *modifiable_instructions) {
-    missing_scanvideo_scanline_buffer->data = missing_scanline_data;
-    missing_scanvideo_scanline_buffer->data_used = missing_scanvideo_scanline_buffer->data_max = sizeof(missing_scanline_data) / 4;
+    missing_scanline_buffer->data = missing_scanline_data;
+    missing_scanline_buffer->data_used = missing_scanline_buffer->data_max = sizeof(missing_scanline_data) / 4;
     return true;
 }
 
