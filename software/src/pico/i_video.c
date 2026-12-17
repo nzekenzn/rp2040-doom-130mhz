@@ -1357,8 +1357,8 @@ void I_DisplayFPSDots(boolean dots_on)
 #if PICO_ON_DEVICE
 bool video_doom_adapt_for_mode(const struct scanvideo_pio_program *program, const struct scanvideo_mode *mode,
                                struct scanvideo_scanline_buffer *missing_scanvideo_scanline_buffer, uint16_t *modifiable_instructions) {
-    missing_scanline_buffer->data = missing_scanline_data;
-    missing_scanline_buffer->data_used = missing_scanline_buffer->data_max = sizeof(missing_scanline_data) / 4;
+    missing_scanvideo_scanline_buffer->data = missing_scanline_data;
+    missing_scanvideo_scanline_buffer->data_used = missing_scanvideo_scanline_buffer->data_max = sizeof(missing_scanline_data) / 4;
     return true;
 }
 
