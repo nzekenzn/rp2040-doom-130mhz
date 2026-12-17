@@ -584,7 +584,9 @@ function(add_doom_tiny SUFFIX RENDER_LIB)
 
         PICO_CORE1_STACK_SIZE=0x4f8
 
-        NO_IERROR=1
+        NO_IERROR=0
+        PICO_DEFAULT_UART_TX_PIN=0
+        PICO_DEFAULT_UART_RX_PIN=1
     )
     if (PICO_ON_DEVICE)
         target_compile_options(doom_tiny${SUFFIX} PRIVATE -fno-common -fdata-sections -Wl,--sort-section=alignment)
@@ -615,8 +617,8 @@ function(add_doom_tiny SUFFIX RENDER_LIB)
         )
         pico_enable_stdio_uart(doom_tiny${SUFFIX} 0)
     endif()
-    # dahai
-    pico_enable_stdio_uart(doom_tiny${SUFFIX} 0)
+    # Enable UART stdio for serial debug output (GPIO0 TX / GPIO1 RX by default)
+    pico_enable_stdio_uart(doom_tiny${SUFFIX} 1)
 
 endfunction()
 
@@ -667,21 +669,4 @@ if (PICO_SDK)
             # NO_USE_FINALE_CAST=1 # note this is only used by doom II but doesnt take that much more space
             TINY_WAD_ADDR=0x10048000
             )
-    # if (PICO_ON_DEVICE)
-    #    suppress_tinyusb_warnings()
-    #    add_doom_tiny(_usb render_newhope)
-    #    target_link_libraries(doom_tiny_usb PRIVATE tiny_settings pico_cd)
-    #    target_compile_definitions(doom_tiny_usb PRIVATE
-    #            USB_SUPPORT=1
-    #            TINY_WAD_ADDR=0x10042000 # ugh tinyusb is >8K currently!!
-    #    )
-    #    add_doom_tiny(_nost_usb render_newhope)
-    #    target_link_libraries(doom_tiny_nost_usb PRIVATE pico_cd)
-    #    target_compile_definitions(doom_tiny_nost_usb PRIVATE
-    #            USB_SUPPORT=1
-    #            TINY_WAD_ADDR=0x10048000
-    #            )
-    # endif()
 endif()
-
-
