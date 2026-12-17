@@ -25,20 +25,13 @@
 
 // Screen width and height.
 
-#ifdef ILI9341
-#define SCREENWIDTH  320
-#define SCREENHEIGHT 200
-#endif
-#ifdef ST7789
+#if defined(ILI9341) || defined(ST7789) || defined(ST7798)
 #define SCREENWIDTH  320
 #define SCREENHEIGHT 200
 #endif
 
 #if DOOM_TINY
-#ifdef ILI9341
-#define MAIN_VIEWHEIGHT (SCREENHEIGHT - 32 /* ST_HEIGHT */)
-#endif
-#ifdef ST7789
+#if defined(ILI9341) || defined(ST7789) || defined(ST7798)
 #define MAIN_VIEWHEIGHT (SCREENHEIGHT - 32 /* ST_HEIGHT */)
 #endif
 #endif
