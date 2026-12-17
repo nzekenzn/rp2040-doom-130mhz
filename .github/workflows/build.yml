@@ -6,59 +6,53 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  PICO_BASE: /home/runner/pico
-  PICO_SDK_PATH: /home/runner/pico/pico-sdk
-  PICO_EXTRAS_PATH: /home/runner/pico/pico-extras
-
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout fork (with custom pinout)
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          path: fork_repo
+
+      - name: Clone upstream rp2040-doom at pinned commit
+        run: |
+          git clone https://github.com/kilograham/rp2040-doom.git upstream_doom
+          git -C upstream_doom checkout 29a453c980918a03e40fc8b69b024e7a3bdb5dc2
+          git -C upstream_doom submodule update --init --recursive
+
+      - name: Apply software overlay from fork
+        run: |
+          cp -r fork_repo/software/* upstream_doom/
 
       - name: Install build tools and ARM toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi \
+            cmake ninja-build make gcc-arm-none-eabi libnewlib-arm-none-eabi \
             libstdc++-arm-none-eabi-newlib python3 git
 
-      - name: Prepare Pico SDK, Pico Extras, and CMake modules
+      - name: Clone pico-sdk and pico-extras
         run: |
-          mkdir -p "$PICO_BASE" software/cmake
-          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$PICO_SDK_PATH"
-          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-extras.git "$PICO_EXTRAS_PATH"
-
-          test -f "$PICO_SDK_PATH/external/pico_sdk_import.cmake"
-          test -f "$PICO_EXTRAS_PATH/external/pico_extras_import.cmake"
-
-          cp -f "$PICO_SDK_PATH/external/pico_sdk_import.cmake" software/cmake/pico_sdk_import.cmake
-          cp -f "$PICO_EXTRAS_PATH/external/pico_extras_import.cmake" software/cmake/pico_extras_import.cmake
-
-          ls -la software/cmake
+          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+          git clone --depth=1 --recurse-submodules https://github.com/raspberrypi/pico-extras.git "$HOME/pico-extras"
 
       - name: Configure CMake
         run: |
-          cmake -S software -B build -G Ninja \
-            -DPICO_SDK_PATH="$PICO_SDK_PATH" \
-            -DPICO_EXTRAS_PATH="$PICO_EXTRAS_PATH" \
+          cmake -S upstream_doom -B upstream_doom/build -G Ninja \
+            -DPICO_SDK_PATH="$HOME/pico-sdk" \
+            -DPICO_EXTRAS_PATH="$HOME/pico-extras" \
             -DPICO_PLATFORM=rp2040 \
             -DCMAKE_BUILD_TYPE=MinSizeRel \
             -DRETRO_LOADER_LD=""
 
       - name: Build UF2 targets
         run: |
-          cmake --build build --parallel
-          find build -name "*.uf2" -print
+          cmake --build upstream_doom/build --parallel
 
       - name: Upload UF2 artifacts
         uses: actions/upload-artifact@v4
         with:
           name: rp2040-doom-ili9341-uf2
-          path: build/**/*.uf2
-          if-no-files-error: true
+          path: upstream_doom/build/**/*.uf2
