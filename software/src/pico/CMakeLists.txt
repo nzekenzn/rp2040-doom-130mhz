@@ -76,7 +76,7 @@ set(LCD_CLK "18")
 set(LCD_MOSI "19")
 set(LCD_RST "21")
 set(LCD_BL "22")
-set(LCD_MISO "-1")
+set(LCD_MISO "16")
 
 message("SD card SPI         : ${SD_SPI}")
 message("SD card CS          : ${SD_CS}")
@@ -127,5 +127,3 @@ elseif(LCD_CONTROLLER STREQUAL "ST7789")
         ST7789=1
         )
 endif()
-
-
