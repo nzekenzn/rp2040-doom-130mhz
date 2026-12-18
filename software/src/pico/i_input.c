@@ -244,13 +244,13 @@ static void pico_quit(void) {
 }
 #endif
 
-// Custom pinout: GPIO7 is reserved for PICO_AUDIO_I2S_DATA_PIN=7, MENU moved from GPIO26 to GPIO27
+// Custom pinout: GPIO7 is reserved for PICO_AUDIO_I2S_DATA_PIN=7, MENU moved off GPIO26 to GPIO11
 #define PIN_A     2
 #define PIN_B     3
 #define PIN_MAP   4
 #define PIN_DN    5
 #define PIN_RT    6
-#define PIN_MENU  27
+#define PIN_MENU  11
 #define PIN_LT    8
 #define PIN_UP    9
 
@@ -338,6 +338,7 @@ void magc_key_init(void) {
     for (size_t i = 0; i < count_of(buttons); i++) {
         init_pullup_button(buttons[i].pin);
     }
+    gpio_deinit(27);
 }
 
 void magc_key_scan(void) {
