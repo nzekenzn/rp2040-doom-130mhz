@@ -17,8 +17,8 @@
 //     SDL implementation of system-specific input interface.
 //
 
-
 #include <stdio.h>
+#include <stdlib.h>
 #include <doom/sounds.h>
 #include <doom/s_sound.h>
 #include "pico.h"
@@ -31,14 +31,12 @@
 #include "m_argv.h"
 #include "m_config.h"
 #include "hardware/uart.h"
-#include <stdlib.h>
+#include "hardware/gpio.h"
 #if USB_SUPPORT
 #include "pico/binary_info.h"
 #include "tusb.h"
 #include "hardware/irq.h"
 #endif
-
-#include "hardware/gpio.h"
 
 static const int scancode_translate_table[] = SCANCODE_TO_KEYS_ARRAY;
 
@@ -104,7 +102,10 @@ enum {
     SDL_SCANCODE_RSHIFT = 229,
     SDL_SCANCODE_RALT = 230,
     SDL_SCANCODE_RGUI = 231,
-    SDL_SCANCODE_RIGHT = 79, SDL_SCANCODE_LEFT = 80, SDL_SCANCODE_DOWN = 81, SDL_SCANCODE_UP = 82,
+    SDL_SCANCODE_RIGHT = 79,
+    SDL_SCANCODE_LEFT = 80,
+    SDL_SCANCODE_DOWN = 81,
+    SDL_SCANCODE_UP = 82,
     SDL_SCANCODE_RETURN = 40,
     SDL_SCANCODE_GRAVE = 35,
     SDL_SCANCODE_TAB = 43,
@@ -150,7 +151,8 @@ static int GetLocalizedKey(int scancode)
     }
     else
     {
-        assert(false); return 0;
+        assert(false);
+        return 0;
     }
 }
 
@@ -165,8 +167,7 @@ int GetTypedChar(int scancode, boolean shiftdown)
     {
         int result = TranslateKey(scancode);
 
-        if (shiftdown
-            && result >= 0 && result < arrlen(shiftxform))
+        if (shiftdown && result >= 0 && result < arrlen(shiftxform))
         {
             result = shiftxform[result];
         }
@@ -253,120 +254,112 @@ static void pico_quit(void) {
 #define PIN_LT    8
 #define PIN_UP    9
 
+#define DEBOUNCE_SAMPLES 3
+
+typedef struct {
+    uint pin;
+    const char *name;
+    int stable_state;   // 1 = released, 0 = pressed
+    int raw_prev;
+    int same_count;
+} button_state_t;
+
+static button_state_t buttons[] = {
+    { PIN_A,    "A",    1, 1, 0 },
+    { PIN_B,    "B",    1, 1, 0 },
+    { PIN_MAP,  "MAP",  1, 1, 0 },
+    { PIN_MENU, "MENU", 1, 1, 0 },
+    { PIN_UP,   "UP",   1, 1, 0 },
+    { PIN_DN,   "DN",   1, 1, 0 },
+    { PIN_LT,   "LT",   1, 1, 0 },
+    { PIN_RT,   "RT",   1, 1, 0 },
+};
+
+static void send_button_event(uint pin, bool pressed) {
+    switch (pin) {
+        case PIN_A:
+            if (pressed) {
+                pico_key_down(SDL_SCANCODE_SPACE, 0, 0);
+                pico_key_down(SDL_SCANCODE_LSHIFT, 0, 0);
+                pico_key_down(SDL_SCANCODE_RETURN, 0, 0);
+            } else {
+                pico_key_up(SDL_SCANCODE_SPACE, 0, 0);
+                pico_key_up(SDL_SCANCODE_LSHIFT, 0, 0);
+                pico_key_up(SDL_SCANCODE_RETURN, 0, 0);
+            }
+            break;
+        case PIN_B:
+            if (pressed) pico_key_down(SDL_SCANCODE_RCTRL, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_RCTRL, 0, 0);
+            break;
+        case PIN_MAP:
+            if (pressed) pico_key_down(SDL_SCANCODE_TAB, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_TAB, 0, 0);
+            break;
+        case PIN_MENU:
+            if (pressed) {
+                pico_key_down(SDL_SCANCODE_ESCAPE, 0, 0);
+                pico_key_down(SDL_SCANCODE_RETURN, 0, 0);
+            } else {
+                pico_key_up(SDL_SCANCODE_ESCAPE, 0, 0);
+                pico_key_up(SDL_SCANCODE_RETURN, 0, 0);
+            }
+            break;
+        case PIN_UP:
+            if (pressed) pico_key_down(SDL_SCANCODE_UP, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_UP, 0, 0);
+            break;
+        case PIN_DN:
+            if (pressed) pico_key_down(SDL_SCANCODE_DOWN, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_DOWN, 0, 0);
+            break;
+        case PIN_LT:
+            if (pressed) pico_key_down(SDL_SCANCODE_LEFT, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_LEFT, 0, 0);
+            break;
+        case PIN_RT:
+            if (pressed) pico_key_down(SDL_SCANCODE_RIGHT, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_RIGHT, 0, 0);
+            break;
+        default:
+            break;
+    }
+}
+
 static void init_pullup_button(uint pin) {
     gpio_deinit(pin);
     gpio_init(pin);
     gpio_pull_up(pin);
     gpio_set_dir(pin, GPIO_IN);
+    gpio_set_input_hysteresis_enabled(pin, true);
 }
 
 void magc_key_init(void) {
-    init_pullup_button(PIN_A);
-    init_pullup_button(PIN_B);
-    init_pullup_button(PIN_MAP);
-    init_pullup_button(PIN_DN);
-    init_pullup_button(PIN_RT);
-    init_pullup_button(PIN_MENU);
-    init_pullup_button(PIN_LT);
-    init_pullup_button(PIN_UP);
+    for (size_t i = 0; i < count_of(buttons); i++) {
+        init_pullup_button(buttons[i].pin);
+    }
     gpio_deinit(27);
 }
 
 void magc_key_scan(void) {
-    static int key_A_old = 1;
-    static int key_B_old = 1;
-    static int key_MAP_old = 1;
-    static int key_MENU_old = 1;
-    static int key_UP_old = 1;
-    static int key_DN_old = 1;
-    static int key_LT_old = 1;
-    static int key_RT_old = 1;
+    for (size_t i = 0; i < count_of(buttons); i++) {
+        button_state_t *btn = &buttons[i];
+        int raw = (gpio_get(btn->pin) == 0) ? 0 : 1;
 
-    int get_key;
-
-    get_key = (gpio_get(PIN_A) == 0) ? 0 : 1;
-    if (get_key != key_A_old) {
-        key_A_old = get_key;
-        printf("KEY A (GPIO%d): %s\n", PIN_A, get_key == 0 ? "DOWN" : "UP");
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_SPACE, 0, 0);
-            pico_key_down(SDL_SCANCODE_LSHIFT, 0, 0);
+        if (raw == btn->raw_prev) {
+            if (btn->same_count < DEBOUNCE_SAMPLES) {
+                btn->same_count++;
+            }
         } else {
-            pico_key_up(SDL_SCANCODE_SPACE, 0, 0);
-            pico_key_up(SDL_SCANCODE_LSHIFT, 0, 0);
+            btn->raw_prev = raw;
+            btn->same_count = 1;
         }
-    }
 
-    get_key = (gpio_get(PIN_B) == 0) ? 0 : 1;
-    if (get_key != key_B_old) {
-        key_B_old = get_key;
-        printf("KEY B (GPIO%d): %s\n", PIN_B, get_key == 0 ? "DOWN" : "UP");
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_RCTRL, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_RCTRL, 0, 0);
-        }
-    }
-
-    get_key = (gpio_get(PIN_MAP) == 0) ? 0 : 1;
-    if (get_key != key_MAP_old) {
-        key_MAP_old = get_key;
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_TAB, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_TAB, 0, 0);
-        }
-    }
-
-    get_key = (gpio_get(PIN_MENU) == 0) ? 0 : 1;
-    if (get_key != key_MENU_old) {
-        key_MENU_old = get_key;
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_ESCAPE, 0, 0);
-            pico_key_down(SDL_SCANCODE_RETURN, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_ESCAPE, 0, 0);
-            pico_key_up(SDL_SCANCODE_RETURN, 0, 0);
-        }
-    }
-
-    get_key = (gpio_get(PIN_UP) == 0) ? 0 : 1;
-    if (get_key != key_UP_old) {
-        key_UP_old = get_key;
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_UP, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_UP, 0, 0);
-        }
-    }
-
-    get_key = (gpio_get(PIN_DN) == 0) ? 0 : 1;
-    if (get_key != key_DN_old) {
-        key_DN_old = get_key;
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_DOWN, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_DOWN, 0, 0);
-        }
-    }
-
-    get_key = (gpio_get(PIN_LT) == 0) ? 0 : 1;
-    if (get_key != key_LT_old) {
-        key_LT_old = get_key;
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_LEFT, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_LEFT, 0, 0);
-        }
-    }
-
-    get_key = (gpio_get(PIN_RT) == 0) ? 0 : 1;
-    if (get_key != key_RT_old) {
-        key_RT_old = get_key;
-        if (get_key == 0) {
-            pico_key_down(SDL_SCANCODE_RIGHT, 0, 0);
-        } else {
-            pico_key_up(SDL_SCANCODE_RIGHT, 0, 0);
+        if (btn->same_count >= DEBOUNCE_SAMPLES && raw != btn->stable_state) {
+            btn->stable_state = raw;
+            bool pressed = (raw == 0);
+            printf("KEY %s (GPIO%u): %s\n", btn->name, btn->pin, pressed ? "DOWN" : "UP");
+            send_button_event(btn->pin, pressed);
         }
     }
 }
