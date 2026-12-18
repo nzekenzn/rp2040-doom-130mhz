@@ -18,8 +18,6 @@
 //
 
 
-//#include "SDL.h"
-//#include "SDL_keycode.h"
 #include <stdio.h>
 #include <doom/sounds.h>
 #include <doom/s_sound.h>
@@ -38,85 +36,59 @@
 #include "pico/binary_info.h"
 #include "tusb.h"
 #include "hardware/irq.h"
-//dahai
-// bi_decl(bi_program_feature("USB keyboard support"));
 #endif
 
-//dahai
 #include "hardware/gpio.h"
 
 static const int scancode_translate_table[] = SCANCODE_TO_KEYS_ARRAY;
 
-// Lookup table for mapping ASCII characters to their equivalent when
-// shift is pressed on a US layout keyboard. This is the original table
-// as found in the Doom sources, comments and all.
 static const char shiftxform[] =
         {
                 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
                 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
                 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
                 31, ' ', '!', '"', '#', '$', '%', '&',
-                '"', // shift-'
+                '"',
                 '(', ')', '*', '+',
-                '<', // shift-,
-                '_', // shift--
-                '>', // shift-.
-                '?', // shift-/
-                ')', // shift-0
-                '!', // shift-1
-                '@', // shift-2
-                '#', // shift-3
-                '$', // shift-4
-                '%', // shift-5
-                '^', // shift-6
-                '&', // shift-7
-                '*', // shift-8
-                '(', // shift-9
-                ':',
-                ':', // shift-;
                 '<',
-                '+', // shift-=
+                '_',
+                '>',
+                '?',
+                ')',
+                '!',
+                '@',
+                '#',
+                '$',
+                '%',
+                '^',
+                '&',
+                '*',
+                '(',
+                ':',
+                ':',
+                '<',
+                '+',
                 '>', '?', '@',
                 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N',
                 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
-                '[', // shift-[
-                '!', // shift-backslash - OH MY GOD DOES WATCOM SUCK
-                ']', // shift-]
+                '[',
+                '!',
+                ']',
                 '"', '_',
-                '\'', // shift-`
+                '\'',
                 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N',
                 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
                 '{', '|', '}', '~', 127
         };
 
-// If true, I_StartTextInput() has been called, and we are populating
-// the data3 field of ev_keydown events.
 static boolean text_input_enabled = true;
-
-// Bit mask of mouse button state.
 static unsigned int mouse_button_state = 0;
-
-// Disallow mouse and joystick movement to cause forward/backward
-// motion.  Specified with the '-novert' command line parameter.
-// This is an int to allow saving to config file
 int novert = 0;
-
-// If true, keyboard mapping is ignored, like in Vanilla Doom.
-// The sensible thing to do is to disable this if you have a non-US
-// keyboard.
 
 #if !USE_VANILLA_KEYBOARD_MAPPING_ONLY
 int vanilla_keyboard_mapping = true;
 #endif
 
-// Mouse acceleration
-//
-// This emulates some of the behavior of DOS mouse drivers by increasing
-// the speed when the mouse is moved fast.
-//
-// The mouse input values are input directly to the game, but when
-// the values exceed the value of mouse_threshold, they are multiplied
-// by mouse_acceleration to increase the speed.
 #if !NO_USE_MOUSE
 float mouse_acceleration = 2.0;
 int mouse_threshold = 10;
@@ -126,12 +98,12 @@ enum {
     SDL_SCANCODE_SPACE = 44,
     SDL_SCANCODE_LCTRL = 224,
     SDL_SCANCODE_LSHIFT = 225,
-    SDL_SCANCODE_LALT = 226, /**< alt, option */
-    SDL_SCANCODE_LGUI = 227, /**< windows, command (apple), meta */
+    SDL_SCANCODE_LALT = 226,
+    SDL_SCANCODE_LGUI = 227,
     SDL_SCANCODE_RCTRL = 228,
     SDL_SCANCODE_RSHIFT = 229,
-    SDL_SCANCODE_RALT = 230, /**< alt gr, option */
-    SDL_SCANCODE_RGUI = 231, /**< windows, command (apple), meta */
+    SDL_SCANCODE_RALT = 230,
+    SDL_SCANCODE_RGUI = 231,
     SDL_SCANCODE_RIGHT = 79, SDL_SCANCODE_LEFT = 80, SDL_SCANCODE_DOWN = 81, SDL_SCANCODE_UP = 82,
     SDL_SCANCODE_RETURN = 40,
     SDL_SCANCODE_GRAVE = 35,
@@ -140,7 +112,6 @@ enum {
     SDL_SCANCODE_ESCAPE = 41,
 };
 
-// Translates the SDL key to a value of the type found in doomkeys.h
 int TranslateKey(int scancode)
 {
     switch (scancode)
@@ -171,13 +142,8 @@ int TranslateKey(int scancode)
     }
 }
 
-// Get the localized version of the key press. This takes into account the
-// keyboard layout, but does not apply any changes due to modifiers, (eg.
-// shift-, alt-, etc.)
 static int GetLocalizedKey(int scancode)
 {
-    // When using Vanilla mapping, we just base everything off the scancode
-    // and always pretend the user is using a US layout keyboard.
     if (vanilla_keyboard_mapping)
     {
         return TranslateKey(scancode);
@@ -188,25 +154,17 @@ static int GetLocalizedKey(int scancode)
     }
 }
 
-// Get the equivalent ASCII (Unicode?) character for a keypress.
 int GetTypedChar(int scancode, boolean shiftdown)
 {
-    // We only return typed characters when entering text, after
-    // I_StartTextInput() has been called. Otherwise we return nothing.
     if (!text_input_enabled)
     {
         return 0;
     }
 
-    // If we're strictly emulating Vanilla, we should always act like
-    // we're using a US layout keyboard (in ev_keydown, data1=data2).
-    // Otherwise we should use the native key mapping.
     if (vanilla_keyboard_mapping)
     {
         int result = TranslateKey(scancode);
 
-        // If shift is held down, apply the original uppercase
-        // translation table used under DOS.
         if (shiftdown
             && result >= 0 && result < arrlen(shiftxform))
         {
@@ -225,160 +183,12 @@ int GetTypedChar(int scancode, boolean shiftdown)
 void I_StartTextInput(int x1, int y1, int x2, int y2)
 {
     text_input_enabled = true;
-
-    if (!vanilla_keyboard_mapping)
-    {
-#if !USE_VANILLA_KEYBOARD_MAPPING_ONLY
-        SDL_StartTextInput();
-#endif
-    }
 }
 
 void I_StopTextInput(void)
 {
     text_input_enabled = false;
-
-    if (!vanilla_keyboard_mapping)
-    {
-#if !USE_VANILLA_KEYBOARD_MAPPING_ONLY
-        SDL_StopTextInput();
-#endif
-    }
 }
-
-#if !NO_USE_MOUSE
-static void UpdateMouseButtonState(unsigned int button, boolean on)
-{
-    static event_t event;
-
-    if (button < SDL_BUTTON_LEFT || button > MAX_MOUSE_BUTTONS)
-    {
-        return;
-    }
-
-    switch (button)
-    {
-        case SDL_BUTTON_LEFT:
-            button = 0;
-            break;
-
-        case SDL_BUTTON_RIGHT:
-            button = 1;
-            break;
-
-        case SDL_BUTTON_MIDDLE:
-            button = 2;
-            break;
-
-        default:
-            --button;
-            break;
-    }
-
-    if (on)
-    {
-        mouse_button_state |= (1 << button);
-    }
-    else
-    {
-        mouse_button_state &= ~(1 << button);
-    }
-
-    event.type = ev_mouse;
-    event.data1 = mouse_button_state;
-    event.data2 = event.data3 = 0;
-    D_PostEvent(&event);
-}
-
-static void MapMouseWheelToButtons(SDL_MouseWheelEvent *wheel)
-{
-    static event_t up, down;
-    int button;
-
-    if (wheel->y <= 0)
-    {
-        button = 4;
-    }
-    else
-    {
-        button = 3;
-    }
-
-    mouse_button_state |= (1 << button);
-    down.type = ev_mouse;
-    down.data1 = mouse_button_state;
-    down.data2 = down.data3 = 0;
-    D_PostEvent(&down);
-
-    mouse_button_state &= ~(1 << button);
-    up.type = ev_mouse;
-    up.data1 = mouse_button_state;
-    up.data2 = up.data3 = 0;
-    D_PostEvent(&up);
-}
-
-void I_HandleMouseEvent(SDL_Event *sdlevent)
-{
-    switch (sdlevent->type)
-    {
-        case SDL_MOUSEBUTTONDOWN:
-            UpdateMouseButtonState(sdlevent->button.button, true);
-            break;
-
-        case SDL_MOUSEBUTTONUP:
-            UpdateMouseButtonState(sdlevent->button.button, false);
-            break;
-
-        case SDL_MOUSEWHEEL:
-            MapMouseWheelToButtons(&(sdlevent->wheel));
-            break;
-
-        default:
-            break;
-    }
-}
-
-static int AccelerateMouse(int val)
-{
-    if (val < 0)
-        return -AccelerateMouse(-val);
-
-    if (val > mouse_threshold)
-    {
-        return (int)((val - mouse_threshold) * mouse_acceleration + mouse_threshold);
-    }
-    else
-    {
-        return val;
-    }
-}
-
-void I_ReadMouse(void)
-{
-    int x, y;
-    event_t ev;
-
-    SDL_GetRelativeMouseState(&x, &y);
-
-    if (x != 0 || y != 0)
-    {
-        ev.type = ev_mouse;
-        ev.data1 = mouse_button_state;
-        ev.data2 = AccelerateMouse(x);
-
-        if (!novert)
-        {
-            ev.data3 = -AccelerateMouse(y);
-        }
-        else
-        {
-            ev.data3 = 0;
-        }
-
-        D_PostEvent(&ev);
-    }
-}
-#endif
 
 void I_BindInputVariables(void)
 {
@@ -501,7 +311,6 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_MAP) == 0) ? 0 : 1;
     if (get_key != key_MAP_old) {
         key_MAP_old = get_key;
-        printf("KEY MAP (GPIO%d): %s\n", PIN_MAP, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_TAB, 0, 0);
         } else {
@@ -512,7 +321,6 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_MENU) == 0) ? 0 : 1;
     if (get_key != key_MENU_old) {
         key_MENU_old = get_key;
-        printf("KEY MENU (GPIO%d): %s\n", PIN_MENU, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_ESCAPE, 0, 0);
             pico_key_down(SDL_SCANCODE_RETURN, 0, 0);
@@ -525,7 +333,6 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_UP) == 0) ? 0 : 1;
     if (get_key != key_UP_old) {
         key_UP_old = get_key;
-        printf("KEY UP (GPIO%d): %s\n", PIN_UP, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_UP, 0, 0);
         } else {
@@ -536,7 +343,6 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_DN) == 0) ? 0 : 1;
     if (get_key != key_DN_old) {
         key_DN_old = get_key;
-        printf("KEY DN (GPIO%d): %s\n", PIN_DN, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_DOWN, 0, 0);
         } else {
@@ -547,7 +353,6 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_LT) == 0) ? 0 : 1;
     if (get_key != key_LT_old) {
         key_LT_old = get_key;
-        printf("KEY LT (GPIO%d): %s\n", PIN_LT, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_LEFT, 0, 0);
         } else {
@@ -558,7 +363,6 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_RT) == 0) ? 0 : 1;
     if (get_key != key_RT_old) {
         key_RT_old = get_key;
-        printf("KEY RT (GPIO%d): %s\n", PIN_RT, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_RIGHT, 0, 0);
         } else {
@@ -589,50 +393,7 @@ void I_GetEvent() {
 }
 
 void I_GetEventTimeout(int key_timeout) {
-#if PICO_ON_DEVICE && !NO_USE_UART
-    if (uart_is_readable(uart_default)) {
-        char c = uart_getc(uart_default);
-        if (c == 26 && uart_is_readable_within_us(uart_default, key_timeout)) {
-            c = uart_getc(uart_default);
-            static int modifiers = 0;
-            switch (c) {
-                case 0:
-                    if (uart_is_readable_within_us(uart_default, key_timeout)) {
-                        uint scancode = (uint8_t) uart_getc(uart_default);
-                        if (scancode == SDL_SCANCODE_LSHIFT || scancode == SDL_SCANCODE_RSHIFT) {
-                            modifiers |= WITH_SHIFT;
-                        }
-                        pico_key_down(scancode, 0, modifiers);
-                    }
-                    return;
-                case 1:
-                    if (uart_is_readable_within_us(uart_default, key_timeout)) {
-                        uint scancode = (uint8_t) uart_getc(uart_default);
-                        if (scancode == SDL_SCANCODE_LSHIFT || scancode == SDL_SCANCODE_RSHIFT) {
-                            modifiers &= ~WITH_SHIFT;
-                        }
-                        pico_key_up(scancode, 0, modifiers);
-                    }
-                    return;
-                case 2:
-                case 3:
-                case 5:
-                    if (uart_is_readable_within_us(uart_default, key_timeout)) {
-                        uint __unused scancode = (uint8_t) uart_getc(uart_default);
-                    }
-                    return;
-                case 4:
-                    if (uart_is_readable_within_us(uart_default, key_timeout)) {
-                        uint __unused scancode = (uint8_t) uart_getc(uart_default);
-                    }
-                    if (uart_is_readable_within_us(uart_default, key_timeout)) {
-                        uint __unused scancode = (uint8_t) uart_getc(uart_default);
-                    }
-                    return;
-            }
-        }
-    }
-#endif
+    (void)key_timeout;
 }
 
 #if USB_SUPPORT
