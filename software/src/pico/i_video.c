@@ -49,6 +49,7 @@
 #include "pico/sync.h"
 #include "pico/time.h"
 #include "hardware/gpio.h"
+#include "hardware/uart.h"
 #include "picodoom.h"
 //dahai
 #include "video_doom.pio.h"
@@ -1125,6 +1126,9 @@ static void display_spi_master_init()
                     CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS,
                     freq,
                     freq);
+#if PICO_ON_DEVICE && !NO_USE_UART
+    uart_set_baudrate(uart_default, 115200);
+#endif
 
     gpio_set_function(DISPLAY_PIN_DC, GPIO_FUNC_SIO);
     gpio_set_dir(DISPLAY_PIN_DC, GPIO_OUT);
@@ -1286,6 +1290,9 @@ void I_InitGraphics(void)
     pd_init();
     multicore_launch_core1(core1);
     sem_acquire_blocking(&core1_launch);
+#if PICO_ON_DEVICE && !NO_USE_UART
+    uart_set_baudrate(uart_default, 115200);
+#endif
 #if USE_ZONE_FOR_MALLOC
     disallow_core1_malloc = true;
 #endif
