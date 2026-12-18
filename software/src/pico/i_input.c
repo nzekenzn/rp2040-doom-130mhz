@@ -20,6 +20,7 @@
 
 //#include "SDL.h"
 //#include "SDL_keycode.h"
+#include <stdio.h>
 #include <doom/sounds.h>
 #include <doom/s_sound.h>
 #include "pico.h"
@@ -476,6 +477,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_A) == 0) ? 0 : 1;
     if (get_key != key_A_old) {
         key_A_old = get_key;
+        printf("KEY A (GPIO%d): %s\n", PIN_A, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_SPACE, 0, 0);
             pico_key_down(SDL_SCANCODE_LSHIFT, 0, 0);
@@ -488,6 +490,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_B) == 0) ? 0 : 1;
     if (get_key != key_B_old) {
         key_B_old = get_key;
+        printf("KEY B (GPIO%d): %s\n", PIN_B, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_RCTRL, 0, 0);
         } else {
@@ -498,6 +501,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_MAP) == 0) ? 0 : 1;
     if (get_key != key_MAP_old) {
         key_MAP_old = get_key;
+        printf("KEY MAP (GPIO%d): %s\n", PIN_MAP, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_TAB, 0, 0);
         } else {
@@ -508,6 +512,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_MENU) == 0) ? 0 : 1;
     if (get_key != key_MENU_old) {
         key_MENU_old = get_key;
+        printf("KEY MENU (GPIO%d): %s\n", PIN_MENU, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_ESCAPE, 0, 0);
             pico_key_down(SDL_SCANCODE_RETURN, 0, 0);
@@ -520,6 +525,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_UP) == 0) ? 0 : 1;
     if (get_key != key_UP_old) {
         key_UP_old = get_key;
+        printf("KEY UP (GPIO%d): %s\n", PIN_UP, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_UP, 0, 0);
         } else {
@@ -530,6 +536,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_DN) == 0) ? 0 : 1;
     if (get_key != key_DN_old) {
         key_DN_old = get_key;
+        printf("KEY DN (GPIO%d): %s\n", PIN_DN, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_DOWN, 0, 0);
         } else {
@@ -540,6 +547,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_LT) == 0) ? 0 : 1;
     if (get_key != key_LT_old) {
         key_LT_old = get_key;
+        printf("KEY LT (GPIO%d): %s\n", PIN_LT, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_LEFT, 0, 0);
         } else {
@@ -550,6 +558,7 @@ void magc_key_scan(void) {
     get_key = (gpio_get(PIN_RT) == 0) ? 0 : 1;
     if (get_key != key_RT_old) {
         key_RT_old = get_key;
+        printf("KEY RT (GPIO%d): %s\n", PIN_RT, get_key == 0 ? "DOWN" : "UP");
         if (get_key == 0) {
             pico_key_down(SDL_SCANCODE_RIGHT, 0, 0);
         } else {
