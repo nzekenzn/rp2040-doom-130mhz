@@ -297,13 +297,8 @@ static void send_button_event(uint pin, bool pressed) {
             else         pico_key_up(SDL_SCANCODE_TAB, 0, 0);
             break;
         case PIN_MENU:
-            if (pressed) {
-                pico_key_down(SDL_SCANCODE_ESCAPE, 0, 0);
-                pico_key_down(SDL_SCANCODE_RETURN, 0, 0);
-            } else {
-                pico_key_up(SDL_SCANCODE_ESCAPE, 0, 0);
-                pico_key_up(SDL_SCANCODE_RETURN, 0, 0);
-            }
+            if (pressed) pico_key_down(SDL_SCANCODE_ESCAPE, 0, 0);
+            else         pico_key_up(SDL_SCANCODE_ESCAPE, 0, 0);
             break;
         case PIN_UP:
             if (pressed) pico_key_down(SDL_SCANCODE_UP, 0, 0);
