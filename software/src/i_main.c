@@ -26,6 +26,7 @@
 #include "SDL.h"
 #else
 #include "pico/stdlib.h"
+#include "pico/stdio_uart.h"
 #include "hardware/gpio.h"
 #include "hardware/uart.h"
 #include "pico/sem.h"
@@ -56,6 +57,7 @@ static void sync_uart_baud(uint baud)
 {
 #if PICO_ON_DEVICE && LIB_PICO_STDIO && !NO_USE_UART
     stdio_uart_init_full(uart_default, baud, PICO_DEFAULT_UART_TX_PIN, PICO_DEFAULT_UART_RX_PIN);
+    uart_set_baudrate(uart_default, baud);
 #else
     (void)baud;
 #endif
