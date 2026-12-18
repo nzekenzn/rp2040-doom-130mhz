@@ -27,6 +27,7 @@
 #else
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
+#include "hardware/uart.h"
 #include "pico/sem.h"
 #include "pico/multicore.h"
 #if PICO_ON_DEVICE
@@ -43,12 +44,6 @@
 #include "i_system.h"
 #include "m_argv.h"
 
-//
-// D_DoomMain()
-// Not a globally visible function, just included for source reference,
-// calls all startup code, parses command line options.
-//
-
 void D_DoomMain (void);
 
 #if PICO_ON_DEVICE
@@ -57,9 +52,17 @@ void D_DoomMain (void);
 bi_decl(bi_3pins_with_names(PICO_AUDIO_I2S_DATA_PIN, "I2S DIN", PICO_AUDIO_I2S_CLOCK_PIN_BASE, "I2S BCK", PICO_AUDIO_I2S_CLOCK_PIN_BASE+1, "I2S LRCK"));
 #endif
 
+static void sync_uart_baud(uint baud)
+{
+#if PICO_ON_DEVICE && LIB_PICO_STDIO && !NO_USE_UART
+    stdio_uart_init_full(uart_default, baud, PICO_DEFAULT_UART_TX_PIN, PICO_DEFAULT_UART_RX_PIN);
+#else
+    (void)baud;
+#endif
+}
+
 int main(int argc, char **argv)
 {
-    // save arguments
 #if !NO_USE_ARGS
     myargc = argc;
     myargv = argv;
@@ -67,12 +70,7 @@ int main(int argc, char **argv)
 #if PICO_ON_DEVICE
     sleep_ms(500);
     vreg_set_voltage(VREG_VOLTAGE_1_30);
-    // todo pause? is this the cause of the cold start isue?
     set_sys_clock_khz(270000, true);
-#if !USE_PICO_NET
-    // debug ?
-//    gpio_debug_pins_init();
-#endif
 #ifdef PICO_SMPS_MODE_PIN
     gpio_init(PICO_SMPS_MODE_PIN);
     gpio_set_dir(PICO_SMPS_MODE_PIN, GPIO_OUT);
@@ -81,17 +79,16 @@ int main(int argc, char **argv)
 #endif
 #if LIB_PICO_STDIO
     stdio_init_all();
+    sync_uart_baud(115200);
 #endif
 #if PICO_BUILD
     I_Init();
+    sync_uart_baud(115200);
 #endif
 #if USE_PICO_NET
-    // do init early to set pulls
     piconet_init();
 #endif
-//!
-    // Print the program version and exit.
-    //
+
     if (M_ParmExists("-version") || M_ParmExists("--version")) {
         puts(PACKAGE_STRING);
         exit(0);
@@ -101,14 +98,11 @@ int main(int argc, char **argv)
     M_FindResponseFile();
 #endif
 
-    #ifdef SDL_HINT_NO_SIGNAL_HANDLERS
+#ifdef SDL_HINT_NO_SIGNAL_HANDLERS
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-    #endif
-
-    // start doom
+#endif
 
     D_DoomMain ();
 
     return 0;
 }
-
