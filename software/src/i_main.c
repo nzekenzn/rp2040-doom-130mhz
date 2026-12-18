@@ -71,8 +71,8 @@ int main(int argc, char **argv)
 #endif
 #if PICO_ON_DEVICE
     sleep_ms(500);
-    vreg_set_voltage(VREG_VOLTAGE_DEFAULT);
-    set_sys_clock_khz(125000, true);
+    vreg_set_voltage(VREG_VOLTAGE_1_20);
+    set_sys_clock_khz(216000, true);
 #ifdef PICO_SMPS_MODE_PIN
     gpio_init(PICO_SMPS_MODE_PIN);
     gpio_set_dir(PICO_SMPS_MODE_PIN, GPIO_OUT);
