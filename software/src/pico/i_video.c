@@ -1159,9 +1159,9 @@ static void st7798_init_sequence(void)
     uint8_t colmod = 0x55;
     display_write_data(&colmod, 1);
 
-    // Use DISPLAY_ADDRESS_MODE from magc.h so MADCTL reflects BGR/RGB and rotation flags
+    // Use DISPLAY_ADDRESS_MODE from magc.h plus BGR flag to fix swapped R/B channels
     display_write_command(0x36); // MADCTL
-    uint8_t madctl = DISPLAY_ADDRESS_MODE;
+    uint8_t madctl = (uint8_t)(DISPLAY_ADDRESS_MODE | DCS_ADDRESS_MODE_BGR);
     display_write_data(&madctl, 1);
 
     // Most ST77xx IPS modules use inversion ON (0x21); switch to 0x20 if colors invert
